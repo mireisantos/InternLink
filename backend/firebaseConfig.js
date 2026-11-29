@@ -29,8 +29,17 @@ export const firebaseReady = Boolean(
 );
 
 if (!firebaseReady) {
+  const missingSettings = [
+    ["EXPO_PUBLIC_FIREBASE_API_KEY", firebaseConfig.apiKey],
+    ["EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN", firebaseConfig.authDomain],
+    ["EXPO_PUBLIC_FIREBASE_PROJECT_ID", firebaseConfig.projectId],
+    ["EXPO_PUBLIC_FIREBASE_APP_ID", firebaseConfig.appId]
+  ]
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+
   console.warn(
-    "Firebase is not configured. Copy .env.example to .env, fill in the EXPO_PUBLIC_FIREBASE_* values, and restart Expo with `npx expo start -c`."
+    `Firebase is not configured. Missing: ${missingSettings.join(", ")}. Set these in .env.local or .env, then restart Expo with \`npx expo start -c\`.`
   );
 }
 
