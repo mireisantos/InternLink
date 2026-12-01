@@ -1,15 +1,85 @@
+import type { Auth } from "firebase/auth";
 import {
   collection,
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   query,
   where,
   updateDoc,
   serverTimestamp,
+  type Timestamp,
+  type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "../../backend/firebaseConfig.js";
 import { sampleInternships, type Internship } from "./sample-internships";
+
+/** An application document, as written by backend/internship-app.js. */
+export type Application = {
+  id: string;
+  studentId?: string;
+  employerId?: string;
+  jobId?: string;
+  jobTitle?: string;
+  company?: string;
+  location?: string;
+  fullLegalName?: string;
+  contactEmail?: string;
+  phoneNumber?: string;
+  school?: string;
+  course?: string;
+  resumeUrl?: string;
+  status?: string;
+  appliedAt?: Timestamp | null;
+};
+
+/** The signed-in user, or null when signed out or Firebase isn't configured. */
+export function currentUser() {
+  return (auth as Auth | null)?.currentUser ?? null;
+}
+
+export function toMillis(value: unknown) {
+  const timestamp = value as { toMillis?: () => number } | null | undefined;
+  return typeof timestamp?.toMillis === "function" ? timestamp.toMillis() : 0;
+}
+
+/** Newest first, by a Firestore timestamp field. */
+export function sortNewestFirst<T>(items: T[], field: keyof T) {
+  return [...items].sort((a, b) => toMillis(b[field]) - toMillis(a[field]));
+}
+
+/** Live list of the employer's internship postings. Returns a function that stops listening. */
+export function subscribeEmployerInternships(
+  employerId: string,
+  onData: (items: (Internship & { createdAt?: Timestamp | null })[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, "internships"), where("employerId", "==", employerId)),
+    (snapshot) => onData(sortNewestFirst(
+      snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as Internship & { createdAt?: Timestamp | null }),
+      "createdAt",
+    )),
+    onError,
+  );
+}
+
+/** Live list of applications sent to the employer, newest first. Returns a function that stops listening. */
+export function subscribeEmployerApplications(
+  employerId: string,
+  onData: (items: Application[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, "applications"), where("employerId", "==", employerId)),
+    (snapshot) => onData(sortNewestFirst(
+      snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as Application),
+      "appliedAt",
+    )),
+    onError,
+  );
+}
 
 // Sample listings help while developing, but must never be shown to real users.
 export const devSampleInternships: Internship[] = __DEV__ ? sampleInternships : [];
@@ -83,22 +153,22 @@ export async function fetchEmployerInternships(): Promise<Internship[]> {
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Internship));
 }
 
-export async function fetchEmployerApplications() {
+export async function fetchEmployerApplications(): Promise<Application[]> {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in to continue.");
   const snapshot = await getDocs(query(
     collection(db, "applications"),
     where("employerId", "==", user.uid),
   ));
-  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  return sortNewestFirst(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as Application), "appliedAt");
 }
 
-export async function fetchStudentApplications() {
+export async function fetchStudentApplications(): Promise<Application[]> {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in to continue.");
   const snapshot = await getDocs(query(
     collection(db, "applications"),
     where("studentId", "==", user.uid),
   ));
-  return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+  return sortNewestFirst(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as Application), "appliedAt");
 }

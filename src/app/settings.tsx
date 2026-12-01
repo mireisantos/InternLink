@@ -1,8 +1,9 @@
 import { router, type Href } from "expo-router";
 import { sendPasswordResetEmail, signOut } from "firebase/auth";
-import { Text, TouchableOpacity } from "react-native";
+import { Linking, Text, TouchableOpacity } from "react-native";
 import { auth } from "../../backend/firebaseConfig.js";
 import { Heading, Page, palette } from "@/components/internlink-ui";
+import { SUPPORT_EMAIL } from "@/constants/support";
 import { fetchCurrentProfile } from "@/lib/internship-service";
 import { resetTo } from "@/lib/session";
 import { useEffect, useState } from "react";
@@ -16,6 +17,11 @@ export default function SettingsScreen() {
     try { await sendPasswordResetEmail(auth, email); setMessage("Password reset instructions were sent to your email."); }
     catch { setMessage("Unable to send a password reset email."); }
   }
+  function contactSupport() {
+    // Show the address too, in case no mail app is set up on the device.
+    setMessage(`Need help? Email us at ${SUPPORT_EMAIL}.`);
+    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("InternLink support")}`).catch(() => {});
+  }
   async function logout() {
     try { await signOut(auth); resetTo("/" as Href); }
     catch { setMessage("Unable to sign out. Please try again."); }
@@ -24,7 +30,7 @@ export default function SettingsScreen() {
     <Heading title="Settings" back onBack={() => router.back()} />
     <TouchableOpacity onPress={resetPassword} style={row}><Text style={rowTitle}>Change Password</Text><Text style={rowHint}>Send a password reset link to {email || "your email"}</Text></TouchableOpacity>
     <TouchableOpacity onPress={() => router.push("/notifications" as any)} style={row}><Text style={rowTitle}>Notifications</Text><Text style={rowHint}>Manage notification preferences</Text></TouchableOpacity>
-    <TouchableOpacity onPress={() => setMessage("Help and support: contact your InternLink administrator.")} style={row}><Text style={rowTitle}>Help & Support</Text><Text style={rowHint}>Get help with your account</Text></TouchableOpacity>
+    <TouchableOpacity onPress={contactSupport} accessibilityRole="button" style={row}><Text style={rowTitle}>Help & Support</Text><Text style={rowHint}>Email {SUPPORT_EMAIL}</Text></TouchableOpacity>
     {message ? <Text style={{ color: palette.navy, fontSize: 12 }}>{message}</Text> : null}
     <TouchableOpacity onPress={logout} style={[row, { borderColor: palette.red }]}><Text style={[rowTitle, { color: palette.red }]}>Sign Out</Text></TouchableOpacity>
   </Page>;

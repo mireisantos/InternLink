@@ -1,36 +1,132 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Send } from "lucide-react-native";
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { CompanyAvatar, Heading, Page, palette } from "@/components/internlink-ui";
+import { currentUser } from "@/lib/internship-service";
+import {
+  conversationTitle,
+  formatMessageTime,
+  MAX_MESSAGE_LENGTH,
+  sendMessage,
+  subscribeConversation,
+  subscribeMessages,
+  type ChatMessage,
+  type Conversation,
+} from "@/lib/messaging";
 
 export default function ConversationScreen() {
-  const { company } = useLocalSearchParams<{ company: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const conversationId = String(id || "");
+  const [userId] = useState(() => currentUser()?.uid ?? null);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">(conversationId ? "loading" : "missing");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState([
-    { id: "1", from: "them", text: "Hi! Thank you for your interest. We have received your application." },
-    { id: "2", from: "me", text: "Thank you for the update. I look forward to hearing from you." },
-  ]);
-  function send() {
-    if (!draft.trim()) return;
-    setMessages((current) => [...current, { id: String(Date.now()), from: "me", text: draft.trim() }]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    if (!conversationId || !userId) return;
+    const stopConversation = subscribeConversation(conversationId, (item) => {
+      setConversation(item);
+      setStatus(item ? "ready" : "missing");
+    }, () => setStatus("error"));
+    const stopMessages = subscribeMessages(conversationId, setMessages, () => setStatus("error"));
+    return () => {
+      stopConversation();
+      stopMessages();
+    };
+  }, [conversationId, userId]);
+
+  async function send() {
+    const text = draft.trim();
+    if (!text || sending) return;
+    setSending(true);
+    setError("");
     setDraft("");
+    try {
+      await sendMessage(conversationId, text);
+    } catch {
+      setDraft(text); // keep what they typed so they can try again
+      setError("Your message wasn't sent. Check your connection and try again.");
+    } finally {
+      setSending(false);
+    }
   }
-  return <Page contentStyle={{ flex: 1 }}>
-    <Heading title={company || "Conversation"} back onBack={() => router.back()} />
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: palette.pale, padding: 12, borderRadius: 12 }}>
-      <CompanyAvatar name={company || "Company"} />
-      <View><Text style={{ color: palette.ink, fontWeight: "800" }}>{company || "Company"}</Text><Text style={{ color: palette.muted, fontSize: 11 }}>InternLink conversation</Text></View>
-    </View>
-    <View style={{ flex: 1, gap: 12, paddingVertical: 10 }}>
-      {messages.map((item) => <View key={item.id} style={{ alignSelf: item.from === "me" ? "flex-end" : "flex-start", maxWidth: "82%", backgroundColor: item.from === "me" ? palette.navy : palette.pale, padding: 12, borderRadius: 13 }}>
-        <Text style={{ color: item.from === "me" ? palette.white : palette.ink, fontSize: 13, lineHeight: 19 }}>{item.text}</Text>
-      </View>)}
-    </View>
-    <View style={{ flexDirection: "row", gap: 8, alignItems: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingHorizontal: 12 }}>
-      <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message..." placeholderTextColor={palette.muted} style={{ flex: 1, minHeight: 44, color: palette.ink }} />
-      <TouchableOpacity onPress={send}><Send size={19} color={palette.navy} /></TouchableOpacity>
-    </View>
-    <Text style={{ color: palette.muted, fontSize: 10 }}>Messages are currently local preview content and are not sent or saved to Firestore.</Text>
-  </Page>;
+
+  const title = conversation ? conversationTitle(conversation, userId) : "Conversation";
+
+  return (
+    // Android apps are edge-to-edge, so the window doesn't resize for the keyboard;
+    // "padding" on both platforms keeps the message box above it (Expo keyboard guide).
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <Page scroll={false} contentStyle={{ flex: 1, paddingBottom: 12 }}>
+        <Heading title={title} subtitle={conversation?.jobTitle || undefined} back onBack={() => router.back()} />
+
+        {status !== "ready" ? (
+          <Text style={{ color: palette.muted }}>
+            {!userId ? "Sign in to view this conversation."
+              : status === "loading" ? "Loading conversation..."
+              : status === "missing" ? "This conversation isn't available."
+              : "Unable to load this conversation. Check your connection and try again."}
+          </Text>
+        ) : (
+          <>
+            <ScrollView
+              ref={listRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ gap: 10, paddingVertical: 6 }}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+            >
+              {messages.length === 0 ? (
+                <View style={{ alignItems: "center", gap: 8, paddingVertical: 30 }}>
+                  <CompanyAvatar name={title} size={56} />
+                  <Text style={{ color: palette.ink, fontWeight: "800" }}>{title}</Text>
+                  <Text style={{ color: palette.muted, fontSize: 12, textAlign: "center" }}>No messages yet. Say hello to start the conversation.</Text>
+                </View>
+              ) : null}
+              {messages.map((item) => {
+                const mine = item.senderId === userId;
+                return (
+                  <View key={item.id} style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "82%", gap: 3 }}>
+                    <View style={{ backgroundColor: mine ? palette.navy : palette.pale, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 13 }}>
+                      <Text style={{ color: mine ? palette.white : palette.ink, fontSize: 13, lineHeight: 19 }}>{item.text}</Text>
+                    </View>
+                    <Text style={{ color: palette.muted, fontSize: 10, alignSelf: mine ? "flex-end" : "flex-start" }}>{formatMessageTime(item.sentAt)}</Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            {error ? <Text style={{ color: palette.red, fontSize: 12 }}>{error}</Text> : null}
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center", borderWidth: 1, borderColor: palette.border, borderRadius: 12, paddingLeft: 12, paddingRight: 6 }}>
+              <TextInput
+                value={draft}
+                onChangeText={setDraft}
+                accessibilityLabel="Message"
+                placeholder="Write a message..."
+                placeholderTextColor={palette.muted}
+                multiline
+                maxLength={MAX_MESSAGE_LENGTH}
+                style={{ flex: 1, minHeight: 44, maxHeight: 120, paddingVertical: 10, color: palette.ink }}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+                accessibilityState={{ disabled: !draft.trim() || sending }}
+                disabled={!draft.trim() || sending}
+                onPress={send}
+                style={{ padding: 8, opacity: !draft.trim() || sending ? 0.4 : 1 }}
+              >
+                {sending ? <ActivityIndicator size="small" color={palette.navy} /> : <Send size={19} color={palette.navy} />}
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+      </Page>
+    </KeyboardAvoidingView>
+  );
 }

@@ -56,5 +56,51 @@ service cloud.firestore {
         && request.resource.data.status in ["pending", "under review", "interview", "accepted", "rejected"];
       allow delete: if false;
     }
+
+    // One conversation per application, stored under the application's ID, so only
+    // that application's student and employer can ever take part in it.
+    match /conversations/{conversationId} {
+      function application() {
+        return get(/databases/$(database)/documents/applications/$(conversationId)).data;
+      }
+
+      // Reading a conversation that doesn't exist yet is allowed so the app can
+      // check before creating it; existing ones are visible to participants only.
+      allow get: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.participants);
+      allow list: if signedIn() && request.auth.uid in resource.data.participants;
+      allow create: if signedIn()
+        && request.auth.uid in [application().studentId, application().employerId]
+        && request.resource.data.keys().hasOnly(["applicationId", "participants", "studentId", "employerId",
+          "studentName", "employerName", "jobTitle", "lastMessage", "lastSenderId", "createdAt", "updatedAt"])
+        && request.resource.data.applicationId == conversationId
+        && request.resource.data.studentId == application().studentId
+        && request.resource.data.employerId == application().employerId
+        && request.resource.data.participants == [application().studentId, application().employerId]
+        && request.resource.data.studentName == application().fullLegalName
+        && request.resource.data.employerName == application().company
+        && request.resource.data.jobTitle == application().jobTitle;
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.lastSenderId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastMessage", "lastSenderId", "updatedAt"]);
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        function participants() {
+          return get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        }
+
+        allow read: if signedIn() && request.auth.uid in participants();
+        allow create: if signedIn()
+          && request.auth.uid in participants()
+          && request.resource.data.keys().hasOnly(["senderId", "text", "sentAt"])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
   }
 }

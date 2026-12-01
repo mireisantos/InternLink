@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  Keyboard,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,6 +12,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import { statusColors, statusLabel } from "@/lib/application-status";
 
 export const palette = {
   navy: "#082B5F",
@@ -25,6 +28,12 @@ export const palette = {
   background: "#F8FAFD",
 };
 
+// Space kept between the focused input and the top of the keyboard.
+const KEYBOARD_GAP = 24;
+
+// Lets a Field ask its Page to scroll it into view when it gains focus.
+const RevealFocusedInputContext = createContext<() => void>(() => {});
+
 export function Page({
   children,
   scroll = true,
@@ -36,16 +45,68 @@ export function Page({
   contentStyle?: ViewStyle;
   backgroundColor?: string;
 }) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const keyboardTop = useRef<number | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  // Android apps are edge-to-edge, so the window no longer shrinks for the keyboard
+  // (see docs.expo.dev/guides/keyboard-handling). Instead, add room for the keyboard
+  // below the content and scroll the focused input up until it sits above it.
+  const revealFocusedInput = useCallback(() => {
+    const top = keyboardTop.current;
+    const input = TextInput.State.currentlyFocusedInput();
+    if (top === null || !input || !scrollRef.current) return;
+    input.measureInWindow((_x, y, _width, height) => {
+      const hiddenBy = y + height + KEYBOARD_GAP - top;
+      if (hiddenBy > 0) {
+        scrollRef.current?.scrollTo({ y: scrollY.current + hiddenBy, animated: true });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!scroll) return;
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showListener = Keyboard.addListener(showEvent, (event) => {
+      keyboardTop.current = event.endCoordinates.screenY;
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideListener = Keyboard.addListener(hideEvent, () => {
+      keyboardTop.current = null;
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showListener.remove();
+      hideListener.remove();
+    };
+  }, [scroll]);
+
+  // Once the extra space for the keyboard has been laid out, bring the focused input into view.
+  useEffect(() => {
+    if (keyboardHeight > 0) revealFocusedInput();
+  }, [keyboardHeight, revealFocusedInput]);
+
   return (
     <SafeAreaView style={[styles.page, { backgroundColor }]}>
       {scroll ? (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.content, contentStyle]}
-        >
-          {children}
-        </ScrollView>
+        <RevealFocusedInputContext.Provider value={revealFocusedInput}>
+          <ScrollView
+            ref={scrollRef}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(event) => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+            contentContainerStyle={[
+              styles.content,
+              contentStyle,
+              keyboardHeight > 0 ? { paddingBottom: keyboardHeight + KEYBOARD_GAP } : null,
+            ]}
+          >
+            {children}
+          </ScrollView>
+        </RevealFocusedInputContext.Provider>
       ) : (
         <View style={[styles.content, { flex: 1 }, contentStyle]}>{children}</View>
       )}
@@ -67,7 +128,7 @@ export function Heading({
   return (
     <View style={styles.heading}>
       {back ? (
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity onPress={onBack} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={8}>
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
       ) : null}
@@ -112,17 +173,35 @@ export function Field({
   label,
   style,
   multiline,
+  onFocus,
   ...props
 }: TextInputProps & { label: string }) {
+  const revealFocusedInput = useContext(RevealFocusedInputContext);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         {...props}
+        accessibilityLabel={props.accessibilityLabel ?? label}
         multiline={multiline}
         placeholderTextColor={palette.muted}
+        onFocus={(event) => {
+          onFocus?.(event);
+          // When moving between fields with the keyboard already open, keep the new one visible.
+          revealFocusedInput();
+        }}
         style={[styles.input, multiline && styles.multiline, style]}
       />
+    </View>
+  );
+}
+
+/** Colour-coded application status label. */
+export function StatusBadge({ status, audience = "employer" }: { status: unknown; audience?: "employer" | "student" }) {
+  const colors = statusColors(status);
+  return (
+    <View style={[styles.badge, { backgroundColor: colors.soft }]}>
+      <Text style={[styles.badgeText, { color: colors.strong }]}>{statusLabel(status, audience)}</Text>
     </View>
   );
 }
@@ -218,6 +297,8 @@ const styles = StyleSheet.create({
   company: { color: palette.ink, fontSize: 12, fontWeight: "600" },
   meta: { color: palette.muted, fontSize: 11 },
   allowance: { color: palette.navy, fontSize: 11, fontWeight: "700" },
+  badge: { alignSelf: "flex-start", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 },
+  badgeText: { fontSize: 11, fontWeight: "800" },
   empty: { alignItems: "center", paddingHorizontal: 22, paddingVertical: 34, gap: 9 },
   emptyTitle: { color: palette.ink, fontSize: 17, fontWeight: "800", textAlign: "center" },
   emptyDescription: { color: palette.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text, View } from "react-native";
-import { Heading, Page, palette } from "@/components/internlink-ui";
+import { Heading, Page, StatusBadge, palette } from "@/components/internlink-ui";
 import { fetchApplication } from "@/lib/internship-service";
 
 export default function ApplicationDetailsScreen() {
@@ -19,7 +19,7 @@ export default function ApplicationDetailsScreen() {
     <Heading title="Application Details" back onBack={() => router.back()} />
     {data ? <View style={{ gap: 12, borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 15 }}>
       <Text style={{ color: palette.ink, fontSize: 16, fontWeight: "800" }}>{data.jobTitle || data.jobId || "Internship Application"}</Text>
-      <Text style={{ color: palette.navy, fontWeight: "800" }}>Status: {data.status || "Pending"}</Text>
+      <StatusBadge status={data.status} audience="student" />
       <Text style={{ color: palette.muted }}>Applicant: {data.fullLegalName}</Text>
       <Text style={{ color: palette.muted }}>Email: {data.contactEmail}</Text>
       <Text style={{ color: palette.muted }}>School: {data.school}</Text>

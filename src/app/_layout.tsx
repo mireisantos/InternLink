@@ -30,6 +30,9 @@ export default function RootLayout() {
         <Stack.Screen name="post-internship" />
         <Stack.Screen name="applicants" />
         <Stack.Screen name="applicant-details" />
+        <Stack.Screen name="employer-postings" />
+        <Stack.Screen name="inbox" />
+        <Stack.Screen name="new-message" />
       </Stack>
     </ThemeProvider>
   );

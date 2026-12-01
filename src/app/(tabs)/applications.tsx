@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import { Text, TouchableOpacity, View } from "react-native";
-import { EmptyState, Heading, Page, palette } from "@/components/internlink-ui";
+import { EmptyState, Heading, Page, StatusBadge, palette } from "@/components/internlink-ui";
 import { fetchStudentApplications } from "@/lib/internship-service";
 
 type Application = {
@@ -49,9 +49,7 @@ export default function ApplicationsScreen() {
         <TouchableOpacity key={item.id} onPress={() => router.push({ pathname: "/application-details", params: { id: item.id } } as any)} style={{ borderWidth: 1, borderColor: palette.border, borderRadius: 14, padding: 15, gap: 7 }}>
           <Text style={{ color: palette.ink, fontWeight: "800" }}>{item.jobTitle || item.jobId || "Internship application"}</Text>
           <Text style={{ color: palette.muted, fontSize: 12 }}>{item.company || "Employer"} • Applied through InternLink</Text>
-          <View style={{ alignSelf: "flex-start", backgroundColor: palette.pale, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 }}>
-            <Text style={{ color: palette.navy, fontWeight: "700", fontSize: 11, textTransform: "capitalize" }}>{item.status || "Pending"}</Text>
-          </View>
+          <StatusBadge status={item.status} audience="student" />
         </TouchableOpacity>
       )) : !message ? <EmptyState title={tab === "Active" ? "No active applications" : "No past applications"} description="When you apply for an internship, its progress will appear here." action={<TouchableOpacity onPress={() => router.push("/(tabs)/explore" as any)}><Text style={{ color: palette.navy, fontWeight: "800" }}>Explore internships</Text></TouchableOpacity>} /> : null}
       <View style={{ backgroundColor: palette.pale, borderRadius: 12, padding: 15, gap: 5 }}>
