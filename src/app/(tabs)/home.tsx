@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import { router, useFocusEffect } from "expo-router";
 import { ArrowRight, GraduationCap, Search } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
@@ -22,19 +22,14 @@ export default function HomeScreen() {
   const [name, setName] = useState("there");
   const [loading, setLoading] = useState(true);
 
-  // Listings load once when Home opens.
-  useEffect(() => {
+  // Listings and the name reload whenever Home is shown, so new postings and
+  // profile edits appear without restarting the app. A failed refresh keeps what's shown.
+  useFocusEffect(useCallback(() => {
     let active = true;
     fetchInternships()
       .then((items) => { if (active) setJobs(items.slice(0, 3)); })
-      .catch(() => { if (active) setJobs([]); })
+      .catch(() => {})
       .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  // The name reloads whenever Home is shown, e.g. after saving changes in Edit Profile.
-  useFocusEffect(useCallback(() => {
-    let active = true;
     fetchCurrentProfile()
       .then((profile) => {
         if (active) setName(String(profile?.fullName || "").trim().split(" ")[0] || "there");

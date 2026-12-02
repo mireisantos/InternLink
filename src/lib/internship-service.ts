@@ -84,11 +84,13 @@ export function subscribeEmployerApplications(
 // Sample listings help while developing, but must never be shown to real users.
 export const devSampleInternships: Internship[] = __DEV__ ? sampleInternships : [];
 
+/** Open internships, newest first. Only active postings are downloaded. */
 export async function fetchInternships(): Promise<Internship[]> {
-  const snapshot = await getDocs(collection(db, "internships"));
-  const live = snapshot.docs
-    .map((item) => ({ id: item.id, ...item.data() }))
-    .filter((item: any) => item.isActive === true) as Internship[];
+  const snapshot = await getDocs(query(collection(db, "internships"), where("isActive", "==", true)));
+  const live = sortNewestFirst(
+    snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as Internship & { createdAt?: Timestamp | null }),
+    "createdAt",
+  );
   return live.length ? live : devSampleInternships;
 }
 
@@ -119,15 +121,17 @@ export async function updateCurrentProfile(values: {
 }) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please sign in again.");
-  const profileStrength = [
-    values.fullName,
-    values.school,
-    values.course,
-    values.phoneNumber,
-  ].filter((value) => Boolean(value?.trim())).length * 25;
+  // Save trimmed values so stray spaces don't end up in names and greetings.
+  const cleaned = {
+    fullName: values.fullName.trim(),
+    school: values.school?.trim() ?? "",
+    course: values.course?.trim() ?? "",
+    phoneNumber: values.phoneNumber?.trim() ?? "",
+  };
+  const profileStrength = Object.values(cleaned).filter(Boolean).length * 25;
 
   await updateDoc(doc(db, "users", user.uid), {
-    ...values,
+    ...cleaned,
     profileStrength,
     updatedAt: serverTimestamp(),
   });

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { router } from "expo-router";
+import { INTERNSHIP_CATEGORIES } from "@/constants/categories";
 import { Text, TouchableOpacity, View } from "react-native";
 import { postInternship } from "../../backend/internship-posting.js";
 import { Field, Heading, Page, PrimaryButton, palette } from "@/components/internlink-ui";
@@ -12,7 +13,7 @@ export default function PostInternshipScreen() {
   const [location, setLocation] = useState("");
   const [duration, setDuration] = useState("");
   const [allowance, setAllowance] = useState("");
-  const [category, setCategory] = useState("Tech");
+  const [category, setCategory] = useState<string>(INTERNSHIP_CATEGORIES[0]);
   const [description, setDescription] = useState("");
   const [requirements, setRequirements] = useState("");
   const [benefits, setBenefits] = useState("");
@@ -22,8 +23,12 @@ export default function PostInternshipScreen() {
   const [emailVerified, setEmailVerified] = useEmailVerified();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const publishing = useRef(false);
 
   async function publish() {
+    // A ref blocks a second tap immediately; `busy` only disables the button after a re-render.
+    if (publishing.current) return;
+    publishing.current = true;
     try {
       setBusy(true); setMessage("");
       await postInternship({
@@ -35,7 +40,10 @@ export default function PostInternshipScreen() {
       });
       router.dismissTo("/employer-dashboard" as any);
     } catch (error: any) { setMessage(error?.message || "Unable to publish this internship."); }
-    finally { setBusy(false); }
+    finally {
+      publishing.current = false;
+      setBusy(false);
+    }
   }
 
   return <Page>
@@ -48,7 +56,25 @@ export default function PostInternshipScreen() {
     <Field label="Location" value={location} onChangeText={setLocation} placeholder="City • On-site / Hybrid / Remote" />
     <Field label="Duration" value={duration} onChangeText={setDuration} placeholder="e.g. 3 months" />
     <Field label="Allowance" value={allowance} onChangeText={setAllowance} placeholder="e.g. ₱8,000 / month" />
-    <Field label="Category" value={category} onChangeText={setCategory} placeholder="Tech, Marketing, Design..." />
+    <View style={{ gap: 7 }}>
+      <Text style={{ color: palette.ink, fontSize: 13, fontWeight: "700" }}>Category</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+        {INTERNSHIP_CATEGORIES.map((option) => {
+          const selected = category === option;
+          return (
+            <TouchableOpacity
+              key={option}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: selected }}
+              onPress={() => setCategory(option)}
+              style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, backgroundColor: selected ? palette.navy : palette.pale }}
+            >
+              <Text style={{ color: selected ? palette.white : palette.navy, fontSize: 12, fontWeight: "700" }}>{option}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
     <Field label="Description" value={description} onChangeText={setDescription} placeholder="Describe the internship role..." multiline />
     <Field label="Requirements (one per line)" value={requirements} onChangeText={setRequirements} placeholder={"Currently enrolled student\nBasic knowledge of the field"} multiline />
     <Field label="Benefits (one per line)" value={benefits} onChangeText={setBenefits} placeholder={"Mentorship\nHands-on experience"} multiline />

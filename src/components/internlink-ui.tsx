@@ -231,11 +231,14 @@ export function StatusBadge({ status, audience = "employer" }: { status: unknown
   );
 }
 
-export function CompanyAvatar({ name, size = 42 }: { name: string; size?: number }) {
+export function CompanyAvatar({ name, size = 42 }: { name?: string | null; size?: number }) {
+  // Firestore data can be missing fields (e.g. a posting added by hand in the console);
+  // a missing name must not crash the screen.
+  const initial = (String(name ?? "").trim()[0] || "I").toUpperCase();
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
       <Text style={{ color: palette.white, fontSize: size * 0.45, fontWeight: "800" }}>
-        {(name.trim()[0] || "I").toUpperCase()}
+        {initial}
       </Text>
     </View>
   );

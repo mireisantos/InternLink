@@ -27,6 +27,7 @@ export default function ConversationScreen() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (!conversationId || !userId) return;
@@ -48,7 +49,9 @@ export default function ConversationScreen() {
 
   async function send() {
     const text = draft.trim();
-    if (!text || sending) return;
+    // A ref blocks a quick second tap before `sending`/`draft` update, which would send the message twice.
+    if (!text || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     setError("");
     setDraft("");
@@ -58,6 +61,7 @@ export default function ConversationScreen() {
       setDraft(text); // keep what they typed so they can try again
       setError(messagingErrorMessage(failure, "Your message wasn't sent. Check your connection and try again."));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -86,6 +90,8 @@ export default function ConversationScreen() {
               contentContainerStyle={{ gap: 10, paddingVertical: 6 }}
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+              // The keyboard shrinks the list; keep the newest message in view.
+              onLayout={() => listRef.current?.scrollToEnd({ animated: false })}
             >
               {messages.length === 0 ? (
                 <View style={{ alignItems: "center", gap: 8, paddingVertical: 30 }}>

@@ -1,10 +1,10 @@
 import {
-    addDoc,
     collection,
     doc,
     getDoc,
     getDocs,
     query,
+    setDoc,
     where,
     serverTimestamp,
 } from "firebase/firestore";
@@ -41,6 +41,10 @@ export async function applyForInternship({
 
     if (!contactEmail?.trim()) {
         throw new Error("Contact email is required.");
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+        throw new Error("Please enter a valid contact email so the employer can reach you.");
     }
 
     if (!phoneNumber?.trim()) {
@@ -108,10 +112,19 @@ export async function applyForInternship({
         appliedAt: serverTimestamp(),
     };
 
-    const applicationRef = await addDoc(
-        collection(db, "applications"),
-        applicationData
-    );
-    
+    // One application per student per internship: a fixed ID means a second
+    // submission (a double tap, or two devices at once) can't create a duplicate.
+    // Writing to an existing application counts as an update, which students
+    // aren't allowed to do (firestore.rules), so it fails instead.
+    const applicationRef = doc(db, "applications", `${jobId}_${user.uid}`);
+    try {
+        await setDoc(applicationRef, applicationData);
+    } catch (error) {
+        if (error?.code === "permission-denied") {
+            throw new Error("You have already applied for this internship.");
+        }
+        throw error;
+    }
+
     return applicationRef.id;
 }

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { router } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { INTERNSHIP_CATEGORIES } from "@/constants/categories";
 import { Heart, Search } from "lucide-react-native";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import { EmptyState, Heading, JobCard, Page, palette } from "@/components/internlink-ui";
@@ -7,7 +8,7 @@ import { devSampleInternships, fetchCurrentProfile, fetchInternships } from "@/l
 import type { Internship } from "@/lib/sample-internships";
 import { toggleSavedInternship } from "../../../backend/app-tracker.js";
 
-const categories = ["All", "Tech", "Marketing", "Design", "Business"];
+const categories = ["All", ...INTERNSHIP_CATEGORIES];
 
 export default function ExploreScreen() {
   const [jobs, setJobs] = useState<Internship[]>(devSampleInternships);
@@ -15,16 +16,22 @@ export default function ExploreScreen() {
   const [category, setCategory] = useState("All");
   const [saved, setSaved] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const savingIds = useRef(new Set<string>());
 
-  useEffect(() => {
-    fetchInternships().then(setJobs).catch(() => setMessage(__DEV__ ? "Unable to load live listings. Showing sample opportunities." : "Unable to load internships. Please try again later."));
+  // Reload whenever the tab is shown, so new postings appear without restarting the app.
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    fetchInternships()
+      .then((items) => { if (active) { setJobs(items); setMessage(""); } })
+      .catch(() => { if (active) setMessage(__DEV__ ? "Unable to load live listings. Showing sample opportunities." : "Unable to load internships. Please try again later."); });
     fetchCurrentProfile()
       .then((profile) => {
         const ids = profile?.savedInternships;
-        if (Array.isArray(ids)) setSaved(ids.filter((id): id is string => typeof id === "string"));
+        if (active && Array.isArray(ids)) setSaved(ids.filter((id): id is string => typeof id === "string"));
       })
       .catch(() => {});
-  }, []);
+    return () => { active = false; };
+  }, []));
 
   const filtered = useMemo(() => jobs.filter((job) => {
     const matchesCategory = category === "All" || String(job.category || "").trim().toLowerCase() === category.toLowerCase();
@@ -33,12 +40,20 @@ export default function ExploreScreen() {
   }), [jobs, category, search]);
 
   async function handleSave(id: string) {
+    // Ignore taps while this heart is still saving, or a double tap saves then immediately unsaves.
+    if (savingIds.current.has(id)) return;
+    savingIds.current.add(id);
     try {
       const next = await toggleSavedInternship(id);
-      setSaved((current) => next ? [...current, id] : current.filter((item) => item !== id));
+      setSaved((current) => {
+        const others = current.filter((item) => item !== id);
+        return next ? [...others, id] : others;
+      });
       setMessage(next ? "Internship saved." : "Internship removed from saved items.");
     } catch {
       setMessage("Sign in to save internships.");
+    } finally {
+      savingIds.current.delete(id);
     }
   }
 

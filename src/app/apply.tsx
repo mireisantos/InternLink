@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Text, View } from "react-native";
 import { applyForInternship } from "../../backend/internship-app.js";
@@ -17,6 +17,7 @@ export default function ApplyScreen() {
   const [resumeUrl, setResumeUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const submitting = useRef(false);
 
   useEffect(() => {
     if (!id) return;
@@ -30,10 +31,13 @@ export default function ApplyScreen() {
   }, [id]);
 
   async function submit() {
+    // A ref blocks a second tap immediately; `busy` only disables the button after a re-render.
+    if (submitting.current) return;
     if (!job || String(id).startsWith("sample-")) {
       setMessage("This sample listing is for design preview only. Apply to a live employer posting.");
       return;
     }
+    submitting.current = true;
     try {
       setBusy(true); setMessage("");
       await applyForInternship({ jobId: String(id), fullLegalName, contactEmail, phoneNumber, school, course, resumeUrl });
@@ -42,7 +46,10 @@ export default function ApplyScreen() {
       router.navigate("/applications" as any);
     } catch (error: any) {
       setMessage(error?.message || "Unable to submit your application.");
-    } finally { setBusy(false); }
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
   }
 
   return (
