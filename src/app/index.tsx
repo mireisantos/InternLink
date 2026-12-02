@@ -18,7 +18,8 @@ async function resolveStartRoute(): Promise<Href> {
     return "/role-selection" as Href;
   }
   const profile = await fetchCurrentProfile();
-  if (!profile) return "/role-selection" as Href;
+  // Signed in but no profile yet (e.g. first Google sign-in): finish setting up.
+  if (!profile) return "/complete-profile" as Href;
   return (profile.role === "employer" ? "/employer-dashboard" : "/home") as Href;
 }
 

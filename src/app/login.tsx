@@ -18,6 +18,8 @@ import {
 } from 'react-native';
 
 import GraduationCap from '@/components/graduation-cap';
+import { signInWithGoogle } from '@/lib/google-auth';
+import { googleSignInErrorMessage } from '@/lib/google-auth-messages';
 import { resetTo, setRememberMe as saveRememberMe } from '@/lib/session';
 import { auth, db } from '../../backend/firebaseConfig.js';
 
@@ -29,6 +31,7 @@ export default function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [message, setMessage] = useState('');
 
   const firebaseReady = Boolean(
@@ -66,14 +69,8 @@ export default function LoginScreen() {
         doc(db, 'users', result.user.uid)
       );
 
-      if (!userDocument.exists()) {
-        setMessage('Your account profile is incomplete. Please contact support.');
-        return;
-      }
-
-      const profile = userDocument.data();
       await saveRememberMe(rememberMe);
-      resetTo((profile.role === 'employer' ? '/employer-dashboard' : '/home') as Href);
+      continueAfterSignIn(userDocument.exists() ? userDocument.data().role : null);
     } catch (error: any) {
       console.log('Login error:', error);
 
@@ -119,8 +116,32 @@ export default function LoginScreen() {
     }
   }
 
-  function handleGoogleLogin() {
-    setMessage('Google sign-in has not been configured yet.');
+  // Signed in: go to the right home screen, or finish setting up if there's no profile yet.
+  function continueAfterSignIn(role: unknown) {
+    if (!role) {
+      resetTo('/complete-profile' as Href);
+      return;
+    }
+    resetTo((role === 'employer' ? '/employer-dashboard' : '/home') as Href);
+  }
+
+  async function handleGoogleLogin() {
+    if (loading || googleLoading) return;
+    setMessage('');
+    try {
+      setGoogleLoading(true);
+      if (await signInWithGoogle() === 'cancelled') return;
+      const user = auth.currentUser;
+      if (!user) throw new Error('Google sign-in did not complete.');
+      const userDocument = await getDoc(doc(db, 'users', user.uid));
+      await saveRememberMe(rememberMe);
+      continueAfterSignIn(userDocument.exists() ? userDocument.data().role : null);
+    } catch (error) {
+      console.log('Google sign-in error:', error);
+      setMessage(googleSignInErrorMessage(error));
+    } finally {
+      setGoogleLoading(false);
+    }
   }
 
   return (
@@ -216,12 +237,19 @@ export default function LoginScreen() {
             </View>
 
             <Pressable
-              style={styles.googleButton}
+              style={[styles.googleButton, googleLoading && styles.disabledButton]}
               onPress={handleGoogleLogin}
+              disabled={loading || googleLoading}
+              accessibilityRole="button"
+              accessibilityState={{ busy: googleLoading, disabled: loading || googleLoading }}
             >
-              <Text style={styles.googleButtonText}>
-                Continue with Google
-              </Text>
+              {googleLoading ? (
+                <ActivityIndicator color="#172B4D" />
+              ) : (
+                <Text style={styles.googleButtonText}>
+                  Continue with Google
+                </Text>
+              )}
             </Pressable>
 
             <View style={styles.signupRow}>

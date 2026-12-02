@@ -28,7 +28,9 @@ service cloud.firestore {
 
     match /internships/{internshipId} {
       allow read: if signedIn();
+      // Employers must have verified their email address before posting.
       allow create: if isEmployer()
+        && request.auth.token.email_verified == true
         && request.resource.data.employerId == request.auth.uid
         && request.resource.data.createdBy == request.auth.uid;
       allow update: if isEmployer()

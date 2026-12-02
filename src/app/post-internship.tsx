@@ -3,6 +3,8 @@ import { router } from "expo-router";
 import { Text, TouchableOpacity, View } from "react-native";
 import { postInternship } from "../../backend/internship-posting.js";
 import { Field, Heading, Page, PrimaryButton, palette } from "@/components/internlink-ui";
+import { useEmailVerified, VerifyEmailBanner } from "@/components/verify-email-banner";
+import { currentUser } from "@/lib/internship-service";
 
 export default function PostInternshipScreen() {
   const [title, setTitle] = useState("");
@@ -15,6 +17,9 @@ export default function PostInternshipScreen() {
   const [requirements, setRequirements] = useState("");
   const [benefits, setBenefits] = useState("");
   const [requiresResume, setRequiresResume] = useState(true);
+  // Shown to students on the posting so they can follow up; defaults to the account email.
+  const [contactEmail, setContactEmail] = useState(() => currentUser()?.email ?? "");
+  const [emailVerified, setEmailVerified] = useEmailVerified();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -26,6 +31,7 @@ export default function PostInternshipScreen() {
         requirements: requirements.split("\n").map((item) => item.trim()).filter(Boolean),
         benefits: benefits.split("\n").map((item) => item.trim()).filter(Boolean),
         requiresResume,
+        contactEmail,
       });
       router.dismissTo("/employer-dashboard" as any);
     } catch (error: any) { setMessage(error?.message || "Unable to publish this internship."); }
@@ -34,9 +40,11 @@ export default function PostInternshipScreen() {
 
   return <Page>
     <Heading title="Post Internship" subtitle="Share an opportunity with students." back onBack={() => router.back()} />
+    <VerifyEmailBanner verified={emailVerified} onVerified={() => setEmailVerified(true)} />
     <Text style={{ color: palette.ink, fontSize: 16, fontWeight: "800" }}>Job Posting Details</Text>
     <Field label="Internship Title" value={title} onChangeText={setTitle} placeholder="e.g. Software Engineering Intern" />
     <Field label="Company" value={company} onChangeText={setCompany} placeholder="Company name" />
+    <Field label="Contact Email (shown to applicants)" value={contactEmail} onChangeText={setContactEmail} placeholder="hiring@company.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
     <Field label="Location" value={location} onChangeText={setLocation} placeholder="City • On-site / Hybrid / Remote" />
     <Field label="Duration" value={duration} onChangeText={setDuration} placeholder="e.g. 3 months" />
     <Field label="Allowance" value={allowance} onChangeText={setAllowance} placeholder="e.g. ₱8,000 / month" />
@@ -54,6 +62,6 @@ export default function PostInternshipScreen() {
       </View>
     </View>
     {message ? <Text style={{ color: palette.red, fontSize: 12 }}>{message}</Text> : null}
-    <PrimaryButton title={busy ? "Publishing..." : "Publish Internship"} onPress={publish} disabled={busy} />
+    <PrimaryButton title={busy ? "Publishing..." : "Publish Internship"} onPress={publish} disabled={busy || !emailVerified} />
   </Page>;
 }

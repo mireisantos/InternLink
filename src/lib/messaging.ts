@@ -144,6 +144,20 @@ export async function sendMessage(conversationId: string, text: string) {
   await batch.commit();
 }
 
+/**
+ * User-facing text for a messaging failure. "permission-denied" almost always means the
+ * conversations rules in firestore.rules haven't been published to Firebase yet.
+ */
+export function messagingErrorMessage(error: unknown, fallback: string) {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === "permission-denied") {
+    return __DEV__
+      ? "Messaging is blocked by Firestore: publish the latest firestore.rules in the Firebase console (Firestore Database → Rules)."
+      : "Messaging isn't available right now. Please try again later.";
+  }
+  return fallback;
+}
+
 /** "10:24 AM" for today, otherwise "Nov 27". */
 export function formatMessageTime(millis: number) {
   if (!millis) return "";

@@ -4,7 +4,7 @@ import { PencilLine } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
 import { CompanyAvatar, EmptyState, Heading, Page, palette } from "@/components/internlink-ui";
 import { currentUser } from "@/lib/internship-service";
-import { conversationTitle, formatMessageTime, subscribeConversations, type Conversation } from "@/lib/messaging";
+import { conversationTitle, formatMessageTime, messagingErrorMessage, subscribeConversations, type Conversation } from "@/lib/messaging";
 
 /**
  * The list of conversations, read live from Firestore. Used by the student
@@ -12,14 +12,18 @@ import { conversationTitle, formatMessageTime, subscribeConversations, type Conv
  */
 export function Inbox({ showBack = false }: { showBack?: boolean }) {
   const [userId] = useState(() => currentUser()?.uid ?? null);
-  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; items: Conversation[] }>({ status: "loading", items: [] });
+  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; items: Conversation[]; error?: string }>({ status: "loading", items: [] });
 
   useEffect(() => {
     if (!userId) return;
     return subscribeConversations(
       userId,
       (items) => setState({ status: "ready", items }),
-      () => setState((current) => ({ ...current, status: "error" })),
+      (error) => setState((current) => ({
+        ...current,
+        status: "error",
+        error: messagingErrorMessage(error, "Unable to load your messages. Check your connection and try again."),
+      })),
     );
   }, [userId]);
 
@@ -38,7 +42,7 @@ export function Inbox({ showBack = false }: { showBack?: boolean }) {
 
       {!userId ? <Text style={{ color: palette.muted }}>Sign in to view your messages.</Text> : null}
       {userId && state.status === "loading" ? <Text style={{ color: palette.muted }}>Loading conversations...</Text> : null}
-      {state.status === "error" ? <Text style={{ color: palette.muted }}>Unable to load your messages. Check your connection and try again.</Text> : null}
+      {state.status === "error" ? <Text style={{ color: palette.red, fontSize: 12 }}>{state.error}</Text> : null}
 
       {state.items.map((item) => {
         const title = conversationTitle(item, userId);

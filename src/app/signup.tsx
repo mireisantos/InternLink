@@ -20,16 +20,7 @@ import GraduationCap from '@/components/graduation-cap';
 import { resetTo, setRememberMe as saveRememberMe } from '@/lib/session';
 import type { SignupErrors, SignupFields } from '@/lib/signup-validation';
 import { signupErrorMessage, validateSignup } from '@/lib/signup-validation';
-
-const termsUrl = process.env.EXPO_PUBLIC_TERMS_URL;
-const privacyUrl = process.env.EXPO_PUBLIC_PRIVACY_URL;
-
-const validUrl = (url?: string): url is string =>
-  !!url && /^https:\/\//.test(url);
-
-// Production builds stay blocked until real Terms/Privacy URLs are configured.
-// In development (`npx expo start`), allow signup so the flow can be tested.
-const termsReady = (validUrl(termsUrl) && validUrl(privacyUrl)) || __DEV__;
+import { privacyUrl, termsReady, termsUrl, validUrl } from '@/lib/terms';
 
 const firebaseReady = [
   process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -236,7 +227,7 @@ export default function SignupScreen() {
 
               <Text style={styles.formSubtitle}>
                 {success
-                  ? 'Your InternLink account and profile are ready.'
+                  ? `Your account is ready. We sent a verification link to ${fields.email.trim().toLowerCase()}${role === 'employer' ? ' — verify it before posting internships.' : '.'}`
                   : 'Start discovering internships laid for you.'}
               </Text>
             </View>

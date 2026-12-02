@@ -12,6 +12,8 @@ export type Internship = {
   requiresResume: boolean;
   isActive: boolean;
   employerId?: string;
+  /** Employer contact shown to students (postings created before this field existed won't have it). */
+  contactEmail?: string;
 };
 
 export const sampleInternships: Internship[] = [

@@ -3,6 +3,7 @@ import { ChevronRight, MessageCircle, Settings } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
 import { EmptyState, Heading, Page, PrimaryButton, palette } from "@/components/internlink-ui";
 import { PostingCard } from "@/components/posting-card";
+import { useEmailVerified, VerifyEmailBanner } from "@/components/verify-email-banner";
 import { applicationCountsByJob, plural, useEmployerData } from "@/hooks/use-employer-data";
 import { isAwaitingReview } from "@/lib/application-status";
 
@@ -11,6 +12,7 @@ const RECENT_POSTINGS = 3;
 
 export default function EmployerDashboardScreen() {
   const { status, internships, applications } = useEmployerData();
+  const [emailVerified, setEmailVerified] = useEmailVerified();
   const loading = status === "loading";
   const toReview = applications.filter((application) => isAwaitingReview(application.status)).length;
   const activePostings = internships.filter((job) => job.isActive !== false).length;
@@ -50,7 +52,9 @@ export default function EmployerDashboardScreen() {
       />
     </View>
 
-    <PrimaryButton title="Post an Internship" onPress={() => router.push("/post-internship" as any)} />
+    {status !== "signed-out" ? <VerifyEmailBanner verified={emailVerified} onVerified={() => setEmailVerified(true)} /> : null}
+
+    <PrimaryButton title="Post an Internship" onPress={() => router.push("/post-internship" as any)} disabled={!emailVerified} />
 
     <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
       <Text style={{ color: palette.ink, fontSize: 16, fontWeight: "800" }}>Your Job Postings</Text>

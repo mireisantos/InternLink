@@ -44,12 +44,8 @@ export default function ExploreScreen() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Heading title="Explore Internships" />
-        <TouchableOpacity onPress={() => router.push("/saved" as any)}>
-          <Heart size={22} color={palette.navy} />
-        </TouchableOpacity>
-      </View>
+      {/* Saved internships are under Profile → Saved Internships. */}
+      <Heading title="Explore Internships" />
       <View style={{ height: 46, borderWidth: 1, borderColor: palette.border, borderRadius: 11, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Search size={18} color={palette.muted} />
         <TextInput value={search} onChangeText={setSearch} placeholder="Search by title, company, or skills..." placeholderTextColor={palette.muted} style={{ flex: 1, color: palette.ink, fontSize: 13 }} />
@@ -66,7 +62,7 @@ export default function ExploreScreen() {
       {filtered.length ? filtered.map((job) => (
         <JobCard key={job.id} title={job.title} company={job.company} location={job.location} allowance={job.allowance}
           onPress={() => router.push({ pathname: "/internship-details", params: { id: job.id } } as any)}
-          right={<TouchableOpacity onPress={() => handleSave(job.id)} hitSlop={10}><Heart size={20} color={saved.includes(job.id) ? palette.red : palette.muted} fill={saved.includes(job.id) ? palette.red : "transparent"} /></TouchableOpacity>} />
+          right={<TouchableOpacity onPress={() => handleSave(job.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel={saved.includes(job.id) ? `Remove ${job.title} from saved` : `Save ${job.title}`}><Heart size={20} color={saved.includes(job.id) ? palette.red : palette.muted} fill={saved.includes(job.id) ? palette.red : "transparent"} /></TouchableOpacity>} />
       )) : <EmptyState title="No internships found" description="Try another keyword or category." />}
     </Page>
   );

@@ -9,7 +9,7 @@ import {
   fetchStudentApplications,
   type Application,
 } from "@/lib/internship-service";
-import { getOrCreateConversation } from "@/lib/messaging";
+import { getOrCreateConversation, messagingErrorMessage } from "@/lib/messaging";
 
 type Role = "student" | "employer";
 
@@ -51,8 +51,8 @@ export default function NewMessageScreen() {
       const id = await getOrCreateConversation(item);
       // Replace this screen so "back" from the chat returns to the inbox.
       router.replace({ pathname: "/conversation", params: { id } } as any);
-    } catch {
-      setMessage("Unable to start this conversation. Check your connection and try again.");
+    } catch (error) {
+      setMessage(messagingErrorMessage(error, "Unable to start this conversation. Check your connection and try again."));
       setOpening(null);
     }
   }

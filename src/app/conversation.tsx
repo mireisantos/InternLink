@@ -8,6 +8,7 @@ import {
   conversationTitle,
   formatMessageTime,
   MAX_MESSAGE_LENGTH,
+  messagingErrorMessage,
   sendMessage,
   subscribeConversation,
   subscribeMessages,
@@ -29,11 +30,15 @@ export default function ConversationScreen() {
 
   useEffect(() => {
     if (!conversationId || !userId) return;
+    const onError = (failure: Error) => {
+      setStatus("error");
+      setError(messagingErrorMessage(failure, "Unable to load this conversation. Check your connection and try again."));
+    };
     const stopConversation = subscribeConversation(conversationId, (item) => {
       setConversation(item);
       setStatus(item ? "ready" : "missing");
-    }, () => setStatus("error"));
-    const stopMessages = subscribeMessages(conversationId, setMessages, () => setStatus("error"));
+    }, onError);
+    const stopMessages = subscribeMessages(conversationId, setMessages, onError);
     return () => {
       stopConversation();
       stopMessages();
@@ -48,9 +53,9 @@ export default function ConversationScreen() {
     setDraft("");
     try {
       await sendMessage(conversationId, text);
-    } catch {
+    } catch (failure) {
       setDraft(text); // keep what they typed so they can try again
-      setError("Your message wasn't sent. Check your connection and try again.");
+      setError(messagingErrorMessage(failure, "Your message wasn't sent. Check your connection and try again."));
     } finally {
       setSending(false);
     }
@@ -70,7 +75,7 @@ export default function ConversationScreen() {
             {!userId ? "Sign in to view this conversation."
               : status === "loading" ? "Loading conversation..."
               : status === "missing" ? "This conversation isn't available."
-              : "Unable to load this conversation. Check your connection and try again."}
+              : error}
           </Text>
         ) : (
           <>

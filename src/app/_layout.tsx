@@ -33,6 +33,7 @@ export default function RootLayout() {
         <Stack.Screen name="employer-postings" />
         <Stack.Screen name="inbox" />
         <Stack.Screen name="new-message" />
+        <Stack.Screen name="complete-profile" />
       </Stack>
     </ThemeProvider>
   );

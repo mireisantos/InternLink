@@ -19,6 +19,7 @@ export async function postInternship({
     requirements,
     benefits,
     requiresResume,
+    contactEmail,
 }) {
     const user = auth.currentUser;
 
@@ -29,6 +30,19 @@ export async function postInternship({
     const profileSnapshot = await getDoc(doc(db, "users", user.uid));
     if (!profileSnapshot.exists() || profileSnapshot.data().role !== "employer") {
         throw new Error("Only employer accounts can publish internships.");
+    }
+
+    // Employers must verify their email before posting (firestore.rules enforces this too).
+    await user.reload();
+    if (!user.emailVerified) {
+        throw new Error("Verify your email address before posting internships. Check your inbox for the verification link.");
+    }
+    // Refresh the sign-in token so Firestore sees the verified status.
+    await user.getIdToken(true);
+
+    const normalizedContactEmail = typeof contactEmail === "string" ? contactEmail.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedContactEmail)) {
+        throw new Error("Please enter a valid contact email for applicants.");
     }
 
     if (!title?.trim()) {
@@ -85,6 +99,7 @@ export async function postInternship({
         requirements,
         benefits,
         requiresResume,
+        contactEmail: normalizedContactEmail,
         isActive: true,
         createdBy: user.uid,
         createdAt: serverTimestamp(),
