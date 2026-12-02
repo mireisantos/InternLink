@@ -31,7 +31,8 @@ export default function ConversationScreen() {
   useEffect(() => {
     if (!conversationId || !userId) return;
     const onError = (failure: Error) => {
-      setStatus("error");
+      // A missing conversation also makes the messages listener fail; keep "isn't available" then.
+      setStatus((current) => (current === "missing" ? current : "error"));
       setError(messagingErrorMessage(failure, "Unable to load this conversation. Check your connection and try again."));
     };
     const stopConversation = subscribeConversation(conversationId, (item) => {

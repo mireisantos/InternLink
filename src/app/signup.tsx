@@ -17,6 +17,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import GraduationCap from '@/components/graduation-cap';
+import { signInWithGoogle } from '@/lib/google-auth';
+import { googleSignInErrorMessage } from '@/lib/google-auth-messages';
+import { fetchCurrentProfile } from '@/lib/internship-service';
 import { resetTo, setRememberMe as saveRememberMe } from '@/lib/session';
 import type { SignupErrors, SignupFields } from '@/lib/signup-validation';
 import { signupErrorMessage, validateSignup } from '@/lib/signup-validation';
@@ -109,6 +112,7 @@ export default function SignupScreen() {
   const [errors, setErrors] = useState<SignupErrors>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [retryProfile, setRetryProfile] = useState(false);
   const [success, setSuccess] = useState(false);
 
@@ -130,6 +134,28 @@ export default function SignupScreen() {
     setFields(current => ({ ...current, [key]: value }));
     setErrors(current => ({ ...current, [key]: undefined }));
     setMessage('');
+  }
+
+  // Google signup: existing profiles go straight in; new accounts finish setup with
+  // the account type chosen on this screen already selected.
+  async function continueWithGoogle() {
+    if (googleBusy || busy) return;
+    setMessage('');
+    setGoogleBusy(true);
+    try {
+      if (await signInWithGoogle() === 'cancelled') return;
+      const profile = await fetchCurrentProfile();
+      await saveRememberMe(true);
+      if (profile?.role) {
+        resetTo((profile.role === 'employer' ? '/employer-dashboard' : '/home') as Href);
+      } else {
+        resetTo({ pathname: '/complete-profile', params: { role } } as Href);
+      }
+    } catch (error) {
+      setMessage(googleSignInErrorMessage(error));
+    } finally {
+      setGoogleBusy(false);
+    }
   }
 
   async function openDocument(url?: string) {
@@ -418,6 +444,20 @@ export default function SignupScreen() {
                   )}
                 </Pressable>
 
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: busy || googleBusy || retryProfile, busy: googleBusy }}
+                  disabled={busy || googleBusy || retryProfile}
+                  onPress={continueWithGoogle}
+                  style={[styles.googleButton, (busy || googleBusy || retryProfile) && styles.submitBusy]}
+                >
+                  {googleBusy ? (
+                    <ActivityIndicator color="#0C2E63" />
+                  ) : (
+                    <Text style={styles.googleText}>Continue with Google</Text>
+                  )}
+                </Pressable>
+
                 <Link href={"/login" as Href} asChild>
                   <Pressable
                     accessibilityRole="button"
@@ -673,6 +713,24 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 16,
+  },
+
+  googleButton: {
+    borderWidth: 1,
+    borderColor: '#CBD8EA',
+    borderRadius: 12,
+    minHeight: 52,
+    marginTop: 12,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+
+  googleText: {
+    color: '#0C2E63',
+    fontWeight: '700',
+    fontSize: 15,
   },
 
   signInLink: {

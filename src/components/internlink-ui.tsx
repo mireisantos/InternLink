@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Keyboard,
@@ -31,8 +31,13 @@ export const palette = {
 // Space kept between the focused input and the top of the keyboard.
 const KEYBOARD_GAP = 24;
 
-// Lets a Field ask its Page to scroll it into view when it gains focus.
-const RevealFocusedInputContext = createContext<() => void>(() => {});
+// Lets a Field tell its own Page when it gains or loses focus. Only the Page that
+// holds the focused field reacts to the keyboard; screens underneath in the stack
+// (or other tabs) stay mounted and must not scroll.
+const PageFocusContext = createContext<{ onFieldFocus: () => void; onFieldBlur: () => void }>({
+  onFieldFocus: () => {},
+  onFieldBlur: () => {},
+});
 
 export function Page({
   children,
@@ -48,6 +53,8 @@ export function Page({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollY = useRef(0);
   const keyboardTop = useRef<number | null>(null);
+  const keyboardSize = useRef(0);
+  const ownsFocus = useRef(false); // a Field on this page is focused
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   // Android apps are edge-to-edge, so the window no longer shrinks for the keyboard
@@ -71,10 +78,12 @@ export function Page({
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
     const showListener = Keyboard.addListener(showEvent, (event) => {
       keyboardTop.current = event.endCoordinates.screenY;
-      setKeyboardHeight(event.endCoordinates.height);
+      keyboardSize.current = event.endCoordinates.height;
+      if (ownsFocus.current) setKeyboardHeight(event.endCoordinates.height);
     });
     const hideListener = Keyboard.addListener(hideEvent, () => {
       keyboardTop.current = null;
+      keyboardSize.current = 0;
       setKeyboardHeight(0);
     });
     return () => {
@@ -88,10 +97,22 @@ export function Page({
     if (keyboardHeight > 0) revealFocusedInput();
   }, [keyboardHeight, revealFocusedInput]);
 
+  const focusHandlers = useMemo(() => ({
+    onFieldFocus: () => {
+      ownsFocus.current = true;
+      // Keyboard already open (moving between fields): make room and reveal right away.
+      if (keyboardSize.current > 0) {
+        setKeyboardHeight(keyboardSize.current);
+        revealFocusedInput();
+      }
+    },
+    onFieldBlur: () => { ownsFocus.current = false; },
+  }), [revealFocusedInput]);
+
   return (
     <SafeAreaView style={[styles.page, { backgroundColor }]}>
       {scroll ? (
-        <RevealFocusedInputContext.Provider value={revealFocusedInput}>
+        <PageFocusContext.Provider value={focusHandlers}>
           <ScrollView
             ref={scrollRef}
             keyboardShouldPersistTaps="handled"
@@ -106,7 +127,7 @@ export function Page({
           >
             {children}
           </ScrollView>
-        </RevealFocusedInputContext.Provider>
+        </PageFocusContext.Provider>
       ) : (
         <View style={[styles.content, { flex: 1 }, contentStyle]}>{children}</View>
       )}
@@ -174,9 +195,10 @@ export function Field({
   style,
   multiline,
   onFocus,
+  onBlur,
   ...props
 }: TextInputProps & { label: string }) {
-  const revealFocusedInput = useContext(RevealFocusedInputContext);
+  const page = useContext(PageFocusContext);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -187,8 +209,11 @@ export function Field({
         placeholderTextColor={palette.muted}
         onFocus={(event) => {
           onFocus?.(event);
-          // When moving between fields with the keyboard already open, keep the new one visible.
-          revealFocusedInput();
+          page.onFieldFocus();
+        }}
+        onBlur={(event) => {
+          onBlur?.(event);
+          page.onFieldBlur();
         }}
         style={[styles.input, multiline && styles.multiline, style]}
       />

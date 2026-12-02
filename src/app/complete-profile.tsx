@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Href } from "expo-router";
+import { useLocalSearchParams, type Href } from "expo-router";
 import { signOut } from "firebase/auth";
 import { BriefcaseBusiness, GraduationCap } from "lucide-react-native";
 import { ActivityIndicator, Linking, Pressable, Text, TouchableOpacity, View } from "react-native";
@@ -23,8 +23,10 @@ function openDocument(url: string | undefined) {
  * Google sign-in, or an email signup whose profile step didn't finish.
  */
 export default function CompleteProfileScreen() {
+  // Signup passes the account type the person already picked there.
+  const { role: initialRole } = useLocalSearchParams<{ role?: string }>();
   const [fullName, setFullName] = useState(() => currentUser()?.displayName ?? "");
-  const [role, setRole] = useState<Role>("student");
+  const [role, setRole] = useState<Role>(initialRole === "employer" ? "employer" : "student");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");

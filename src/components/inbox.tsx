@@ -18,7 +18,9 @@ export function Inbox({ showBack = false }: { showBack?: boolean }) {
     if (!userId) return;
     return subscribeConversations(
       userId,
-      (items) => setState({ status: "ready", items }),
+      // Conversations are created when someone opens a chat, before anything is sent.
+      // Only list ones with at least one message, so opening and backing out leaves no trace.
+      (items) => setState({ status: "ready", items: items.filter((item) => item.lastMessage) }),
       (error) => setState((current) => ({
         ...current,
         status: "error",

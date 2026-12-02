@@ -79,9 +79,10 @@ service cloud.firestore {
         && request.resource.data.studentId == application().studentId
         && request.resource.data.employerId == application().employerId
         && request.resource.data.participants == [application().studentId, application().employerId]
-        && request.resource.data.studentName == application().fullLegalName
-        && request.resource.data.employerName == application().company
-        && request.resource.data.jobTitle == application().jobTitle;
+        // Older applications may lack these fields; the app sends "" for them then.
+        && request.resource.data.studentName == application().get("fullLegalName", "")
+        && request.resource.data.employerName == application().get("company", "")
+        && request.resource.data.jobTitle == application().get("jobTitle", "");
       allow update: if signedIn()
         && request.auth.uid in resource.data.participants
         && request.resource.data.lastSenderId == request.auth.uid
