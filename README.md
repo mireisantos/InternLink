@@ -58,6 +58,7 @@ Google sign-in uses Firebase's popup on web and `@react-native-google-signin/goo
 
      The plugin isn't in `app.json` yet because it fails to build without a real `iosUrlScheme`.
    - Build with `npx eas-cli build --profile development`.
+   - On iPhone the app only offers Google sign-in when the build includes the plugin above **and** `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is set; otherwise it shows "not set up for iPhone" (Google's iOS SDK would crash the app without the URL scheme).
 
 First-time Google users choose student or employer on the "Finish setting up" screen.
 

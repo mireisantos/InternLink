@@ -7,6 +7,18 @@ import { fetchInternship, fetchStudentApplications, type Application } from "@/l
 import { getOrCreateConversation, messagingErrorMessage } from "@/lib/messaging";
 import type { Internship } from "@/lib/sample-internships";
 
+/**
+ * Requirements/benefits as a list of strings. The app always saves lists, but a
+ * posting edited in the Firebase console may hold plain text (or other values),
+ * which must not crash the screen.
+ */
+function asTextList(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : typeof value === "string" ? value.split("\n") : [];
+  return items
+    .map((item) => (typeof item === "string" || typeof item === "number" ? String(item).trim() : ""))
+    .filter(Boolean);
+}
+
 export default function InternshipDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [job, setJob] = useState<Internship | null>(null);
@@ -60,11 +72,11 @@ export default function InternshipDetailsScreen() {
       </View>
       <View style={{ gap: 8 }}>
         <Text style={{ color: palette.ink, fontWeight: "800", fontSize: 16 }}>Requirements</Text>
-        {job.requirements?.map((item, index) => <Text key={index} style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>• {item}</Text>)}
+        {asTextList(job.requirements).map((item, index) => <Text key={index} style={{ color: palette.muted, fontSize: 13, lineHeight: 19 }}>• {item}</Text>)}
       </View>
       <View style={{ gap: 8 }}>
         <Text style={{ color: palette.ink, fontWeight: "800", fontSize: 16 }}>{"What you'll gain"}</Text>
-        {job.benefits?.map((item, index) => <View key={index} style={{ backgroundColor: palette.pale, padding: 11, borderRadius: 8 }}><Text style={{ color: palette.navy, fontSize: 12, fontWeight: "700" }}>{item}</Text></View>)}
+        {asTextList(job.benefits).map((item, index) => <View key={index} style={{ backgroundColor: palette.pale, padding: 11, borderRadius: 8 }}><Text style={{ color: palette.navy, fontSize: 12, fontWeight: "700" }}>{item}</Text></View>)}
       </View>
       {job.contactEmail || application ? (
         <View style={{ gap: 8 }}>
