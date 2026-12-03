@@ -14,11 +14,13 @@ import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useUnreadMessageCount } from '@/hooks/use-unread-messages';
 
 // Web-only tab bar. It sits above the screen in the normal layout, so it never
 // covers page headings, and on narrow screens the tabs scroll sideways instead
 // of being cut off.
 export default function AppTabs() {
+  const unreadMessages = useUnreadMessageCount();
   return (
     <Tabs>
       <TabList asChild>
@@ -34,7 +36,7 @@ export default function AppTabs() {
             <TabButton>Applications</TabButton>
           </TabTrigger>
           <TabTrigger name="messages" href={"/messages" as Href} asChild>
-            <TabButton>Messages</TabButton>
+            <TabButton showDot={unreadMessages > 0}>Messages</TabButton>
           </TabTrigger>
           <TabTrigger name="profile" href={"/profile" as Href} asChild>
             <TabButton>Profile</TabButton>
@@ -50,12 +52,14 @@ export default function AppTabs() {
 export function TabButton({
   children,
   isFocused,
+  showDot = false,
   ref: _ref,
   ...props
-}: TabTriggerSlotProps) {
+}: TabTriggerSlotProps & { showDot?: boolean }) {
   return (
     <Pressable
       {...props}
+      accessibilityLabel={showDot ? `${children}, new messages` : undefined}
       style={({ pressed }) => pressed && styles.pressed}
     >
       <ThemedView
@@ -68,6 +72,7 @@ export function TabButton({
         >
           {children}
         </ThemedText>
+        {showDot ? <View style={styles.unreadDot} /> : null}
       </ThemedView>
     </Pressable>
   );
@@ -146,6 +151,17 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.three,
     borderRadius: Spacing.three,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+
+  // Red dot for unopened messages (matches the native tab badge).
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E5484D',
   },
 
 });

@@ -1,9 +1,11 @@
 
 import { Colors } from '@/constants/theme';
+import { useUnreadMessageCount } from '@/hooks/use-unread-messages';
 import { NativeTabs } from 'expo-router/native-tabs';
 
 export default function AppTabs() {
   const colors = Colors.light;
+  const unreadMessages = useUnreadMessageCount();
 
   return (
     <NativeTabs
@@ -43,6 +45,8 @@ export default function AppTabs() {
           src={require('@/assets/images/tabIcons/messages.png')}
           renderingMode="template"
         />
+        {/* A badge with no text shows as a small red dot while there are unopened messages. */}
+        <NativeTabs.Trigger.Badge hidden={unreadMessages === 0} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="profile">

@@ -4,15 +4,17 @@ import { doc, updateDoc } from "firebase/firestore";
 import { Check } from "lucide-react-native";
 import { ActivityIndicator, Linking, Text, TouchableOpacity, View } from "react-native";
 import { db } from "../../backend/firebaseConfig.js";
-import { Heading, Page, StatusBadge, palette } from "@/components/internlink-ui";
+import { Heading, Page, PrimaryButton, StatusBadge, palette } from "@/components/internlink-ui";
 import { normalizeStatus, REVIEW_STATUSES, statusColors, statusLabel, type ApplicationStatus } from "@/lib/application-status";
 import { fetchApplication, type Application } from "@/lib/internship-service";
+import { getOrCreateConversation, messagingErrorMessage } from "@/lib/messaging";
 
 export default function ApplicantDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [item, setItem] = useState<Omit<Application, "id"> | null>(null);
   const [message, setMessage] = useState("Loading applicant...");
   const [updating, setUpdating] = useState<ApplicationStatus | null>(null);
+  const [openingChat, setOpeningChat] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -35,6 +37,20 @@ export default function ApplicantDetailsScreen() {
       setMessage("Unable to update the status. Check your connection and try again.");
     } finally {
       setUpdating(null);
+    }
+  }
+
+  async function messageApplicant() {
+    if (!id || !item || openingChat) return;
+    setOpeningChat(true);
+    setMessage("");
+    try {
+      const conversationId = await getOrCreateConversation({ id: String(id), ...item });
+      router.push({ pathname: "/conversation", params: { id: conversationId } } as any);
+    } catch (failure) {
+      setMessage(messagingErrorMessage(failure, "Unable to open the conversation. Check your connection and try again."));
+    } finally {
+      setOpeningChat(false);
     }
   }
 
@@ -61,6 +77,9 @@ export default function ApplicantDetailsScreen() {
           ) : <Text style={{ color: palette.muted }}>Resume: {resumeUrl}</Text>
         ) : null}
       </View>
+
+      {/* Same as "Message employer" on the student side: opens (or starts) the chat for this application. */}
+      <PrimaryButton title={openingChat ? "Opening..." : "Message applicant"} onPress={messageApplicant} disabled={openingChat} secondary />
 
       <View style={{ gap: 8 }}>
         <Text style={{ color: palette.ink, fontWeight: "800" }}>Current status</Text>

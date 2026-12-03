@@ -5,14 +5,18 @@ import { EmptyState, Heading, Page, PrimaryButton, palette } from "@/components/
 import { PostingCard } from "@/components/posting-card";
 import { useEmailVerified, VerifyEmailBanner } from "@/components/verify-email-banner";
 import { applicationCountsByJob, plural, useEmployerData } from "@/hooks/use-employer-data";
+import { useUnreadMessageCount } from "@/hooks/use-unread-messages";
 import { isAwaitingReview } from "@/lib/application-status";
 
 // How many postings to show on the dashboard; the rest are under "See all".
 const RECENT_POSTINGS = 3;
+// Red dot on the messages icon while there are unopened messages.
+const UNREAD_DOT = "#E5484D";
 
 export default function EmployerDashboardScreen() {
   const { status, internships, applications } = useEmployerData();
   const [emailVerified, setEmailVerified] = useEmailVerified();
+  const unreadMessages = useUnreadMessageCount();
   const loading = status === "loading";
   const toReview = applications.filter((application) => isAwaitingReview(application.status)).length;
   const activePostings = internships.filter((job) => job.isActive !== false).length;
@@ -23,8 +27,17 @@ export default function EmployerDashboardScreen() {
       <View style={{ flex: 1 }}>
         <Heading title="Employer Dashboard" subtitle="Manage your internship opportunities and applicants." />
       </View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Messages" hitSlop={10} onPress={() => router.push("/inbox" as any)}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={unreadMessages > 0 ? "Messages, new messages" : "Messages"}
+        hitSlop={10}
+        onPress={() => router.push("/inbox" as any)}
+      >
         <MessageCircle size={22} color={palette.navy} />
+        {/* Red dot while there are unopened messages. */}
+        {unreadMessages > 0 ? (
+          <View style={{ position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: UNREAD_DOT, borderWidth: 1.5, borderColor: palette.white }} />
+        ) : null}
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Settings" hitSlop={10} onPress={() => router.push("/settings" as any)}>
         <Settings size={22} color={palette.navy} />

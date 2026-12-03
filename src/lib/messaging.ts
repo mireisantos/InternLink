@@ -5,6 +5,7 @@
 // that application's student and employer can be in it (see firestore.rules).
 // Field names follow the earlier backend/messages.js draft on the dex/code branch.
 import {
+  arrayRemove,
   collection,
   doc,
   onSnapshot,
@@ -12,6 +13,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
@@ -33,6 +35,10 @@ export type Conversation = {
   lastMessage: string;
   lastSenderId: string;
   updatedAt: number; // milliseconds, 0 if not yet known
+  /** Participants who haven't opened the latest message yet. */
+  unreadBy: string[];
+  /** When each participant last deleted the chat for themselves (milliseconds). */
+  clearedAt: Record<string, number>;
 };
 
 export type ChatMessage = {
@@ -55,7 +61,32 @@ function toConversation(id: string, data: Record<string, any>): Conversation {
     lastMessage: String(data.lastMessage ?? ""),
     lastSenderId: String(data.lastSenderId ?? ""),
     updatedAt: toMillis(data.updatedAt),
+    unreadBy: Array.isArray(data.unreadBy) ? data.unreadBy.filter((uid: unknown) => typeof uid === "string") : [],
+    clearedAt: Object.fromEntries(
+      Object.entries(data.clearedAt && typeof data.clearedAt === "object" ? data.clearedAt : {})
+        .map(([uid, value]) => [uid, toMillis(value)]),
+    ),
   };
+}
+
+/**
+ * Whether the conversation shows in this user's inbox: it has at least one message,
+ * and a message arrived after they last deleted it for themselves.
+ */
+export function isVisibleTo(conversation: Conversation, userId: string | null | undefined) {
+  if (!userId || !conversation.lastMessage) return false;
+  return conversation.updatedAt > (conversation.clearedAt[userId] ?? 0);
+}
+
+/** Whether this user has a new message in the conversation they haven't opened. */
+export function isUnreadFor(conversation: Conversation, userId: string | null | undefined) {
+  return Boolean(userId) && conversation.unreadBy.includes(String(userId)) && isVisibleTo(conversation, userId);
+}
+
+/** Messages this user should see: those sent after they last deleted the chat for themselves. */
+export function visibleMessages(messages: ChatMessage[], conversation: Conversation | null, userId: string | null | undefined) {
+  const clearedAt = (userId && conversation?.clearedAt[userId]) || 0;
+  return clearedAt ? messages.filter((message) => message.sentAt > clearedAt) : messages;
 }
 
 /** Name of the other person in the conversation, from the viewer's side. */
@@ -121,6 +152,7 @@ export async function getOrCreateConversation(application: Application): Promise
       jobTitle: application.jobTitle ?? "",
       lastMessage: "",
       lastSenderId: "",
+      unreadBy: [],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -128,20 +160,49 @@ export async function getOrCreateConversation(application: Application): Promise
   return application.id;
 }
 
-/** Sends a message and updates the conversation preview in one atomic write. */
-export async function sendMessage(conversationId: string, text: string) {
+/**
+ * Sends a message and updates the conversation preview in one atomic write. The other
+ * participant is marked as having an unread message (the red dot on their Messages icon).
+ */
+export async function sendMessage(conversation: Pick<Conversation, "id" | "participants">, text: string) {
   const user = currentUser();
   if (!user) throw new Error("Please sign in to send messages.");
   const trimmed = text.trim();
   if (!trimmed) return;
   if (trimmed.length > MAX_MESSAGE_LENGTH) throw new Error("Messages can be up to 2,000 characters.");
 
-  const conversationRef = doc(db, "conversations", conversationId);
+  const conversationRef = doc(db, "conversations", conversation.id);
   const messageRef = doc(collection(conversationRef, "messages"));
   const batch = writeBatch(db);
   batch.set(messageRef, { senderId: user.uid, text: trimmed, sentAt: serverTimestamp() });
-  batch.update(conversationRef, { lastMessage: trimmed.slice(0, 200), lastSenderId: user.uid, updatedAt: serverTimestamp() });
+  batch.update(conversationRef, {
+    lastMessage: trimmed.slice(0, 200),
+    lastSenderId: user.uid,
+    updatedAt: serverTimestamp(),
+    unreadBy: conversation.participants.filter((uid) => uid !== user.uid),
+  });
   await batch.commit();
+}
+
+/** Marks the conversation as opened by the signed-in user (clears their red dot). */
+export async function markConversationRead(conversationId: string) {
+  const user = currentUser();
+  if (!user) return;
+  await updateDoc(doc(db, "conversations", conversationId), { unreadBy: arrayRemove(user.uid) });
+}
+
+/**
+ * Deletes the conversation for the signed-in user only: it leaves their inbox and
+ * its history is hidden from them. The other person keeps their copy. If a new
+ * message arrives later, the conversation comes back with just the new messages.
+ */
+export async function deleteConversationForMe(conversationId: string) {
+  const user = currentUser();
+  if (!user) throw new Error("Please sign in again.");
+  await updateDoc(doc(db, "conversations", conversationId), {
+    [`clearedAt.${user.uid}`]: serverTimestamp(),
+    unreadBy: arrayRemove(user.uid),
+  });
 }
 
 /**

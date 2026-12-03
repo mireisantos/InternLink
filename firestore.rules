@@ -74,7 +74,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid in [application().studentId, application().employerId]
         && request.resource.data.keys().hasOnly(["applicationId", "participants", "studentId", "employerId",
-          "studentName", "employerName", "jobTitle", "lastMessage", "lastSenderId", "createdAt", "updatedAt"])
+          "studentName", "employerName", "jobTitle", "lastMessage", "lastSenderId", "unreadBy", "createdAt", "updatedAt"])
+        && request.resource.data.get("unreadBy", []) == []
         && request.resource.data.applicationId == conversationId
         && request.resource.data.studentId == application().studentId
         && request.resource.data.employerId == application().employerId
@@ -83,10 +84,36 @@ service cloud.firestore {
         && request.resource.data.studentName == application().get("fullLegalName", "")
         && request.resource.data.employerName == application().get("company", "")
         && request.resource.data.jobTitle == application().get("jobTitle", "");
+      function changed() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      // A participant may only take themselves off the unread list.
+      function onlyRemovesSelfFromUnread() {
+        return request.resource.data.get("unreadBy", [])
+          == resource.data.get("unreadBy", []).removeAll([request.auth.uid]);
+      }
+
+      // Participants can do three things, and nothing else:
       allow update: if signedIn()
         && request.auth.uid in resource.data.participants
-        && request.resource.data.lastSenderId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastMessage", "lastSenderId", "updatedAt"]);
+        && (
+          // 1. Send a message: update the preview and mark the OTHER person unread.
+          //    (Older app versions send without touching unreadBy.)
+          (changed().hasOnly(["lastMessage", "lastSenderId", "updatedAt", "unreadBy"])
+            && request.resource.data.lastSenderId == request.auth.uid
+            && (!("unreadBy" in changed())
+              || request.resource.data.unreadBy == resource.data.participants.removeAll([request.auth.uid])))
+          ||
+          // 2. Open the chat (take themselves off unreadBy), or
+          // 3. delete it for themselves: set only their own clearedAt, to the server time.
+          (changed().hasOnly(["unreadBy", "clearedAt"])
+            && onlyRemovesSelfFromUnread()
+            && (!("clearedAt" in changed())
+              || (request.resource.data.clearedAt.diff(resource.data.get("clearedAt", {})).affectedKeys().hasOnly([request.auth.uid])
+                && request.resource.data.clearedAt[request.auth.uid] == request.time)))
+        );
+      // Deleting is per person (clearedAt above); the shared record is never removed.
       allow delete: if false;
 
       match /messages/{messageId} {
